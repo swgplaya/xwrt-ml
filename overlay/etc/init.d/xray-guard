@@ -12,3 +12,8 @@ start_service() {
     procd_set_param stderr 1
     procd_close_instance
 }
+shutdown() {
+    echo 0 > /proc/sys/net/ipv4/ip_forward
+    echo 0 > /proc/sys/net/ipv6/conf/all/forwarding
+    stop
+}

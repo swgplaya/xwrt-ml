@@ -183,6 +183,9 @@ def disk():
         for svc in ('xray', 'xray-guard'):
             link = '/etc/rc.d/S99'+svc
             commands += ['rm '+link, f'symlink {link} ../init.d/{svc}']
+        commands.append(
+            'symlink /etc/rc.d/K10xray-guard ../init.d/xray-guard'
+        )
         sp.run(['debugfs', '-w', '-f', '-', 'root.img'], input='\n'.join(commands)+'\n',
                text=True, check=True, stdout=sp.DEVNULL, stderr=open('debug.log','w'))
         for svc in ('xray','xray-guard'):
