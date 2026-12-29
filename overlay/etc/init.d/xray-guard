@@ -13,7 +13,18 @@ start_service() {
     procd_close_instance
 }
 shutdown() {
+    nft -f - <<'EOF' || logger -t xray-guard "Shutdown firewall failed"
+table inet xray_shutdown {
+    chain output {
+        type filter hook output priority -300; policy drop;
+    }
+    chain forward {
+        type filter hook forward priority -300; policy drop;
+    }
+}
+EOF
     echo 0 > /proc/sys/net/ipv4/ip_forward
     echo 0 > /proc/sys/net/ipv6/conf/all/forwarding
+    /etc/init.d/xray stop
     stop
 }
