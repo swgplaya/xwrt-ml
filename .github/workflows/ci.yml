@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Gitleaks
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git --redact --log-opts="--all" /repo
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 iproute2 e2fsprogs
+
+      - name: Prepare virtualization
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sudo modprobe tun
+          if ! unshare --user --map-root-user --net ip link set lo up; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare --user --map-root-user --net ip link set lo up
+
+      - name: Cache test dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/openwrt-xray-test01/v1/xray.zip
+            ~/.cache/openwrt-xray-test01/v1/check.tar.xz
+            ~/.cache/openwrt-xray-test01/v1/base.gz
+            ~/.cache/openwrt-xray-test01/v1/base.sha256
+          key: test01-${{ runner.os }}-${{ hashFiles('tests/run.sh') }}
+
+      - name: Run test suite
+        run: bash tests/run.sh auto all
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-logs
+          path: ~/.cache/openwrt-xray-test01/v1/logs/
+          retention-days: 7
+          if-no-files-found: ignore
