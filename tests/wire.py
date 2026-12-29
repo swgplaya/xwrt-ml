@@ -134,6 +134,7 @@ class DoH(socketserver.BaseRequestHandler):
         try:
             with self.server.tls.wrap_socket(self.request, server_side=True) as sock:
                 check(sock.selected_alpn_protocol() == 'h2', 'DoH requires HTTP/2')
+                sock.settimeout(None)
                 self.serve(sock)
         except (TimeoutError, ConnectionResetError, BrokenPipeError):
             return
