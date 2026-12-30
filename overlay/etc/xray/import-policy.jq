@@ -6,6 +6,7 @@ def geo:
   else .
   end;
 
+. as $base |
 $sub[0] as $profiles |
 
 if ($profiles | length) != 2 or
@@ -26,47 +27,59 @@ if ($profile.dns.servers | map(.address) | sort) !=
 then error("Unsupported DNS policy")
 else . end |
 
-.routing.domainStrategy = $profile.routing.domainStrategy |
+if ($local | length) != 1 or
+   ($local[0].routing.rules | type) != "array" or
+   $local[0].routing.rules[-1] != {
+     type: "field",
+     inboundTag: ["transparent"],
+     network: "tcp,udp",
+     balancerTag: "failover"
+   }
+then error("Invalid local policy")
+else . end |
+
+.routing.domainStrategy = $local[0].routing.domainStrategy |
 
 .routing.rules = (
   [
-    .routing.rules[] |
-    select(((.inboundTag // []) |
-      index("transparent")) == null)
+    $base.routing.rules[] |
+    if ((.inboundTag // []) | index("transparent")) != null then
+      .inboundTag |= map(select(. != "transparent")) |
+      select(.inboundTag | length > 0)
+    else .
+    end
+  ] +
+  [
+    $local[0].routing.rules[:-1][] |
+    select(.inboundTag == ["transparent"])
   ] +
   [
     $profile.routing.rules[] |
     .inboundTag = ["transparent"] |
 
-    if has("domain") then
-      .domain |= map(geo)
+    if has("domain") then .domain |= map(geo)
     else . end |
 
-    if has("ip") then
-      .ip |= map(geo)
+    if has("ip") then .ip |= map(geo)
     else . end |
 
     if .outboundTag == "proxy" then
       del(.outboundTag) |
       .balancerTag = "failover"
-    elif .outboundTag == "direct" or
-         .outboundTag == "block" then .
+    elif .outboundTag == "direct" then
+      . as $rule |
+      if any($local[0].routing.rules[]; . == $rule)
+      then empty
+      else error("Unauthorized direct rule")
+      end
+    elif .outboundTag == "block" then .
     else error("Unsupported outbound")
-    end
-  ]
+    end |
+
+    . as $rule |
+    select(all($local[0].routing.rules[]; . != $rule))
+  ] +
+  [$local[0].routing.rules[-1]]
 ) |
 
-.dns = (
-  $profile.dns |
-  .tag = "dns_out" |
-  .disableFallbackIfMatch = true |
-  .servers |= map(
-    if has("domains") then
-      .domains |= map(geo)
-    else . end |
-
-    if .address == "https://77.88.8.8/dns-query"
-    then .skipFallback = true
-    else . end
-  )
-)
+.dns = $local[0].dns

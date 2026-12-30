@@ -86,6 +86,7 @@ jq -e -S \
 
 jq -e -S \
     --slurpfile sub "$LOCK/sub.json" \
+    --slurpfile local /etc/xray/local-policy.json \
     -f /etc/xray/import-policy.jq \
     "$LOCK/new.json" > "$LOCK/policy.json" ||
     fail "Policy import failed"

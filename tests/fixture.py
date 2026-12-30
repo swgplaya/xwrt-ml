@@ -155,7 +155,11 @@ def disk():
     profiles()
     network()
     write('root/reboot-watch.sh', (SRC/'tests/reboot-watch.sh').read_text())
-    for name in SHELL + ['etc/xray/import-policy.jq', 'etc/sysctl.d/99-xray-memory.conf']:
+    for name in SHELL + [
+        'etc/xray/import-policy.jq',
+        'etc/xray/local-policy.json',
+        'etc/sysctl.d/99-xray-memory.conf',
+    ]:
         write(name, (SRC/'overlay'/name).read_text())
     for path in (SRC/'overlay/etc/nftables.d').glob('*-xray-*.nft'):
         write('etc/nftables.d/'+path.name, path.read_text())

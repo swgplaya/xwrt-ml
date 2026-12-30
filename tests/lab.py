@@ -130,9 +130,153 @@ def static():
         command('busybox ash -n /'+path)
     command('fw4 print >/tmp/fw && nft -c -f /tmp/fw')
     command('cd /etc/xray && jq -e . config.json >/dev/null && '
-            'jq -e --slurpfile sub sub.json -f import-policy.jq config.json >/tmp/import.json')
+            'jq -e --slurpfile local /etc/xray/local-policy.json --slurpfile sub sub.json -f import-policy.jq config.json >/tmp/import.json')
     for f in ('/etc/xray/config.json','/tmp/import.json'):
         command('XRAY_LOCATION_ASSET=/usr/share/xray xray run -test -config '+f)
+    command(
+        "cd /etc/xray && "
+        "jq 'map(.routing.rules[0].outboundTag = \"direct\")' "
+        "sub.json >/tmp/unsafe-sub.json && "
+        "if jq -e --slurpfile local /etc/xray/local-policy.json --slurpfile sub /tmp/unsafe-sub.json "
+        "-f import-policy.jq config.json >/dev/null 2>&1; "
+        "then echo 'FAIL: unrestricted direct accepted'; "
+        "false; else true; fi"
+    )
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile base config.json "
+        "'first(.routing.rules[] | select(.inboundTag == [\"transparent\"])) "
+        "== first($base[0].routing.rules[] | select(.inboundTag == [\"transparent\"]))' "
+        "/tmp/import.json"
+    )
+    command(
+        "cd /etc/xray && "
+        "jq '(.routing.rules[] | "
+        "select(.inboundTag == [\"test-1\"]) | "
+        ".inboundTag) += [\"transparent\"]' "
+        "config.json >/tmp/mixed-base.json && "
+        "jq -e --slurpfile local /etc/xray/local-policy.json --slurpfile sub sub.json "
+        "-f import-policy.jq /tmp/mixed-base.json "
+        ">/tmp/mixed-import.json && "
+        "jq -e 'any(.routing.rules[]; "
+        "((.inboundTag // []) | index(\"test-1\")) != null "
+        "and .outboundTag == \"server-1\")' "
+        "/tmp/mixed-import.json"
+    )
+    command(
+        "cd /etc/xray && "
+        "jq --slurpfile base config.json "
+        "'map(.routing.rules = ["
+        "first($base[0].routing.rules[] | "
+        "select(.inboundTag == [\"transparent\"] "
+        "and .outboundTag == \"direct\")), "
+        ".routing.rules[0]])' "
+        "sub.json >/tmp/allowed-sub.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/allowed-sub.json "
+        "-f import-policy.jq config.json >/dev/null"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/allowed-sub.json "
+        "-f import-policy.jq /tmp/import.json >/dev/null"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq 'map(.dns.hosts = "
+        "{\"ordinary.example.com\":\"198.51.100.8\"})' "
+        "sub.json >/tmp/unsafe-dns.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/unsafe-dns.json "
+        "-f import-policy.jq config.json "
+        ">/tmp/dns-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "'.dns == $local[0].dns' /tmp/dns-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq 'map(.routing.rules = [{"
+        "type:\"field\",domain:[\"domain:example.invalid\"],"
+        "outboundTag:\"block\"}])' "
+        "sub.json >/tmp/no-fallback.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/no-fallback.json "
+        "-f import-policy.jq config.json "
+        ">/tmp/fallback-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e '.routing.rules[-1] == "
+        "{type:\"field\",inboundTag:[\"transparent\"],"
+        "network:\"tcp,udp\",balancerTag:\"failover\"}' "
+        "/tmp/fallback-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/allowed-sub.json "
+        "-f import-policy.jq config.json "
+        ">/tmp/priority-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "'def transparent: map(select(.inboundTag == [\"transparent\"])); "
+        "(.routing.rules | transparent | .[0:2]) == "
+        "($local[0].routing.rules | transparent | .[0:2])' "
+        "/tmp/priority-import.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq 'del(.routing.rules[-1])' "
+        "local-policy.json >/tmp/bad-local.json"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "if jq -e --slurpfile local /tmp/bad-local.json "
+        "--slurpfile sub sub.json "
+        "-f import-policy.jq config.json >/dev/null 2>&1; "
+        "then echo 'FAIL: invalid local policy accepted'; "
+        "false; else true; fi"
+    )
+
+    command(
+        "cd /etc/xray && "
+        "jq -e --slurpfile local local-policy.json "
+        "--slurpfile sub /tmp/no-fallback.json "
+        "-f import-policy.jq /tmp/fallback-import.json "
+        ">/tmp/reimport.json"
+    )
+
+    command(
+        "jq -e --slurpfile prev /tmp/fallback-import.json "
+        "'. == $prev[0]' /tmp/reimport.json"
+    )
 
 
 def lint():

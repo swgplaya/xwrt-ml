@@ -1,0 +1,141 @@
+{
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-roscom"
+        ],
+        "outboundTag": "dns-handler"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns_out"
+        ],
+        "ip": [
+          "77.88.8.8"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns_out"
+        ],
+        "balancerTag": "failover"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "test-1"
+        ],
+        "outboundTag": "server-1"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "test-2"
+        ],
+        "outboundTag": "server-2"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "auto"
+        ],
+        "balancerTag": "failover"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-tunnel"
+        ],
+        "balancerTag": "failover"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "transparent"
+        ],
+        "domain": [
+          "ext:roscom-geosite.dat:win-spy",
+          "ext:roscom-geosite.dat:torrent",
+          "ext:roscom-geosite.dat:category-ads"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "transparent"
+        ],
+        "domain": [
+          "ext:roscom-geosite.dat:google-play",
+          "ext:roscom-geosite.dat:github",
+          "ext:roscom-geosite.dat:twitch-ads",
+          "ext:roscom-geosite.dat:youtube",
+          "ext:roscom-geosite.dat:telegram"
+        ],
+        "balancerTag": "failover"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "transparent"
+        ],
+        "domain": [
+          "ext:roscom-geosite.dat:private",
+          "ext:roscom-geosite.dat:category-ru",
+          "ext:roscom-geosite.dat:whitelist",
+          "ext:roscom-geosite.dat:microsoft",
+          "ext:roscom-geosite.dat:apple",
+          "ext:roscom-geosite.dat:epicgames",
+          "ext:roscom-geosite.dat:riot",
+          "ext:roscom-geosite.dat:escapefromtarkov",
+          "ext:roscom-geosite.dat:steam",
+          "ext:roscom-geosite.dat:twitch",
+          "ext:roscom-geosite.dat:pinterest",
+          "ext:roscom-geosite.dat:faceit"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "transparent"
+        ],
+        "ip": [
+          "ext:roscom-geoip.dat:private",
+          "ext:roscom-geoip.dat:direct"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "transparent"
+        ],
+        "network": "tcp,udp",
+        "balancerTag": "failover"
+      }
+    ]
+  },
+  "dns": {
+    "tag": "dns_out",
+    "disableFallbackIfMatch": true,
+    "servers": [
+      {
+        "address": "https://77.88.8.8/dns-query",
+        "domains": [
+          "ext:roscom-geosite.dat:category-ru"
+        ],
+        "skipFallback": true
+      },
+      {
+        "address": "https://8.8.8.8/dns-query"
+      }
+    ]
+  }
+}
